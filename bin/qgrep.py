@@ -276,9 +276,9 @@ if __name__ == "__main__":
         any_paths = True
         for (root, dirs, files) in walk(dir_path_match, topdown=True):
           root = root.replace("\\", "/")
-          if root == "./.git" or root.startswith("./.git/"): continue
+          if root == "./.git" or root.startswith("./.git/") or root.startswith("./playwright-report/"): continue
           for dir_ in dirs:
-            if should_skip_node_modules and dir_ == "node_modules":
+            if should_skip_node_modules and (dir_ == "node_modules" or dir_ == "playwright-report" or dir_ == "test-results"):
               if not did_skip_node_modules:
                 print(f"skipping all */node_modules/*")
                 did_skip_node_modules = True
