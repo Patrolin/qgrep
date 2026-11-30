@@ -1,55 +1,62 @@
 package lib
 import "base:intrinsics"
-import "core:bytes"
 
-// ascii
+// ascii, NOTE: we need to be able to run this on utf8 strings!
 @(private)
 _AsciiBitset :: distinct [4]u64
+make_ascii_bitset :: #force_inline proc "c" (ascii_chars: string) -> (set: _AsciiBitset) {
+	for i in 0 ..< len(ascii_chars) {
+		c := ascii_chars[i]
+		set[c >> 6] |= 1 << uint(c & 63)
+	}
+	return
+}
 
 index_ascii_char :: proc "c" (str: string, start: int, ascii_char: byte) -> (middle: int) {
-	/* TODO: do SIMD in a better way */
-	slice := str[start:]
-	index_or_err := #force_inline bytes.index_byte(transmute([]u8)slice, ascii_char)
-	return index_or_err == -1 ? len(str) : start + index_or_err
+	i := start
+	for i < len(str) && str[i] != ascii_char {i += 1}
+	return i
 }
-index_ascii :: proc "c" (str: string, start: int, ascii_chars: string) -> (middle: int) {
-	if len(ascii_chars) == 1 {
-		return index_ascii_char(str, start, ascii_chars[0])
-	} else {
-		set: _AsciiBitset
-		for i in 0 ..< len(ascii_chars) {
-			c := ascii_chars[i]
-			set[c >> 6] |= 1 << uint(c & 63)
-		}
-		for i in start ..< len(str) {
-			c := str[i]
-			/* NOTE: we need to be able to run this on utf8 strings! */
-			if set[c >> 6] & (1 << (c & 63)) != 0 {return i}
-		}
-		return len(str)
-	}
+index_after_ascii_char :: proc "c" (str: string, start: int, ascii_char: byte) -> (middle: int) {
+	i := start
+	for i < len(str) && str[i] == ascii_char {i += 1}
+	return i
 }
 last_index_ascii_char :: proc "c" (str: string, ascii_char: byte) -> (start: int) {
-	/* TODO: do SIMD in a better way */
-	index_or_err := #force_inline bytes.last_index_byte(transmute([]u8)str, ascii_char)
-	return index_or_err == -1 ? -1 : index_or_err
+	i := len(str)
+	for i >= 0 && str[i] != ascii_char {i += 1}
+	return i
+}
+index_ascii :: proc "c" (str: string, start: int, ascii_chars: string) -> (middle: int) {
+	set := make_ascii_bitset(ascii_chars)
+	for i in start ..< len(str) {
+		c := str[i]
+		if set[c >> 6] & (1 << (c & 63)) != 0 {return i}
+	}
+	return len(str)
+}
+index_after_ascii :: proc "c" (str: string, start: int, ascii_chars: string) -> (middle: int) {
+	set := make_ascii_bitset(ascii_chars)
+	for i in start ..< len(str) {
+		c := str[i]
+		if set[c >> 6] & (1 << (c & 63)) == 0 {return i}
+	}
+	return len(str)
 }
 
 // newlines
 index_newline :: proc "c" (str: string, start: int) -> (end: int) {
 	return index_ascii(str, start, "\r\n")
 }
-index_ignore_newline :: proc "c" (str: string, start: int) -> (end: int) {
+index_after_newline :: proc "c" (str: string, start: int) -> (end: int) {
 	j := start
 	if j < len(str) && str[j] == '\r' {j += 1}
 	if j < len(str) && str[j] == '\n' {j += 1}
 	return j
 }
-index_ignore_newlines :: proc "c" (str: string, start: int) -> (end: int) {
+index_after_newlines :: proc "c" (str: string, start: int) -> (end: int) {
 	j := start
-	for j < len(str) && (str[j] == '\r' || str[j] == '\n') {
-		j += 1
-	}
+	for j < len(str) && (str[j] == '\r' || str[j] == '\n') {j += 1}
 	return j
 }
 

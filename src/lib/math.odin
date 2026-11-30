@@ -1,5 +1,5 @@
 package lib
-import intrinsics "base:intrinsics"
+import "base:intrinsics"
 import "core:fmt"
 
 // constants

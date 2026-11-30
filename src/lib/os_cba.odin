@@ -1,9 +1,25 @@
-#+private package
 package lib
 import "base:intrinsics"
 import "base:runtime"
 import "core:fmt"
 import "core:sys/linux"
+
+
+/* NOTE: linux uses 32 bit handles, so we can't use `nil` in Odin */
+when ODIN_OS == .Windows {
+	Handle :: distinct uintptr
+	FileHandle :: distinct Handle
+} else when ODIN_OS == .Linux {
+	FileHandle :: distinct CUINT
+	Handle :: FileHandle
+} else {
+	//#assert(false)
+}
+DirHandle :: distinct Handle
+SocketHandle :: distinct Handle
+
+INVALID_HANDLE :: max(Handle)
+
 
 // common
 when ODIN_OS == .Windows {
@@ -819,155 +835,6 @@ when ODIN_OS == .Windows {
 			uintptr(dir),
 			transmute(uintptr)path,
 		)
-		return int(result)
-	}
-} else {
-	//#assert(false)
-}
-
-// socket
-SOMAXCONN :: max(CINT) /* NOTE: for some reason it's not max(CUINT)... */
-
-when ODIN_OS == .Windows {
-	// globals
-	global_winsock: WinsockData
-
-	// types
-	GUID :: struct {
-		Data1: DWORD,
-		Data2: WORD,
-		Data3: WORD,
-		Data4: [8]BYTE,
-	}
-	WSABUF :: struct {
-		len:    CULONG,
-		buffer: [^]byte,
-	}
-	WinsockData :: struct {
-		wVersion:       u16,
-		wHighVersion:   u16,
-		iMaxSockets:    u16,
-		iMaxUdpDg:      u16,
-		lpVendorInfo:   ^u8,
-		szDescription:  [WSADESCRIPTION_LEN + 1]byte,
-		szSystemStatus: [WSASYS_STATUS_LEN + 1]byte,
-	}
-	ACCEPT_EX :: proc(
-		sListenSocket: SocketHandle,
-		sAcceptSocket: SocketHandle,
-		lpOutputBuffer: rawptr,
-		dwReceiveDataLength: DWORD,
-		dwLocalAddressLength: DWORD,
-		dwRemoteAddressLength: DWORD,
-		lpdwBytesReceived: ^DWORD,
-		lpOverlapped: ^OVERLAPPED,
-	) -> BOOL
-
-	WSAOVERLAPPED_COMPLETION_ROUTINE :: proc(dwError, cbTransferred: DWORD, lpOverlapped: ^OVERLAPPED, dwFlags: DWORD)
-	WSAPROTOCOL_INFOW :: struct {
-		/* ... */
-	}
-
-	// flags
-	WSADESCRIPTION_LEN :: 256
-	WSASYS_STATUS_LEN :: 128
-
-	IOC_WS2 :: 0x08000000
-	IOC_OUT :: 0x40000000
-	IOC_IN :: 0x80000000
-	IOC_INOUT :: IOC_IN | IOC_OUT
-	SIO_GET_EXTENSION_FUNCTION_POINTER :: IOC_INOUT | IOC_WS2 | 6
-
-	WSASocketFlags :: bit_set[enum {
-		WSA_FLAG_OVERLAPPED = 0,
-	};DWORD]
-
-	@(rodata)
-	WSAID_ACCEPTEX := GUID{0xb5367df1, 0xcbac, 0x11cf, {0x95, 0xca, 0x00, 0x80, 0x5f, 0x48, 0xa1, 0x92}}
-	@(rodata)
-	WSAID_GETACCEPTEXSOCKADDRS := GUID{0xb5367df2, 0xcbac, 0x11cf, {0x95, 0xca, 0x00, 0x80, 0x5f, 0x48, 0xa1, 0x92}}
-	@(rodata)
-	WSAID_CONNECTX := GUID{0x25a207b9, 0xddf3, 0x4660, {0x8e, 0xe9, 0x76, 0xe5, 0x8c, 0x74, 0x06, 0x3e}}
-
-	WinsockGroup :: enum CUINT {
-		None                   = 0x0,
-		SG_UNCONSTRAINED_GROUP = 0x1,
-		SG_CONSTRAINED_GROUP   = 0x2,
-	}
-
-	// procs
-	/* NOTE: WSAAPI is ignored on 64-bit windows */
-	foreign import winsock_lib "system:Ws2_32.lib"
-	@(default_calling_convention = "c")
-	foreign winsock_lib {
-		WSAStartup :: proc(requested_version: WORD, winsock: ^WinsockData) -> CINT ---
-		WSAIoctl :: proc(socket: SocketHandle, control_code: DWORD, in_buffer: rawptr, in_size: DWORD, out_buffer: rawptr, out_size: DWORD, bytes_written: ^DWORD, overlapped: ^OVERLAPPED, on_complete: WSAOVERLAPPED_COMPLETION_ROUTINE) -> CINT ---
-
-		/* Returns a new `SocketHandle`, or `INVALID_HANDLE` */
-		WSASocketW :: proc(address_family: CINT, connection_flags: SocketConnectionFlags, protocol: SocketProtocolType, protocol_info: ^WSAPROTOCOL_INFOW, group: WinsockGroup, flags: WSASocketFlags) -> SocketHandle ---
-		bind :: proc(socket: SocketHandle, address: ^SocketAddress, address_size: CINT) -> CINT ---
-		listen :: proc(socket: SocketHandle, max_connections: CINT) -> CINT ---
-
-		setsockopt :: proc(socket: SocketHandle, protocol: SocketProtocolType, key: SocketOptionKey, value: rawptr, value_size: CINT) -> CINT ---
-		WSARecv :: proc(socket: SocketHandle, buffers: ^WSABUF, buffer_count: DWORD, bytes_received: ^DWORD, flags: ^DWORD, overlapped: ^OVERLAPPED, on_complete: WSAOVERLAPPED_COMPLETION_ROUTINE) -> CINT ---
-		closesocket :: proc(socket: SocketHandle) -> CINT ---
-
-		WSAGetLastError :: proc() -> OsError ---
-	}
-
-	// types
-	TRANSMIT_FILE_BUFFERS :: struct {
-		head:        [^]byte,
-		head_length: DWORD,
-		tail:        [^]byte,
-		tail_length: DWORD,
-	}
-
-	// flags
-	TransmitFileFlags :: bit_set[enum {
-		TF_DISCONNECT   = 0,
-		TF_REUSE_SOCKET = 1,
-	};DWORD]
-
-	// procs
-	foreign import winsock_ext_lib "system:Mswsock.lib"
-	@(default_calling_convention = "c")
-	foreign winsock_ext_lib {
-		TransmitFile :: proc(socket: SocketHandle, file: FileHandle, bytes_to_write, bytes_per_send: DWORD, overlapped: ^OVERLAPPED, transmit_buffers: ^TRANSMIT_FILE_BUFFERS, flags: TransmitFileFlags) -> BOOL ---
-	}
-} else when ODIN_OS == .Linux {
-	// procs
-	socket :: #force_inline proc "system" (
-		address_family: SocketAddressFamily,
-		connection_flags: SocketConnectionFlags,
-		protocol: SocketProtocolType,
-	) -> SocketHandle {
-		result := intrinsics.syscall(linux.SYS_socket, uintptr(address_family), uintptr(connection_flags), uintptr(protocol))
-		return SocketHandle(result)
-	}
-	bind :: #force_inline proc "system" (socket: SocketHandle, address: ^SocketAddress, address_size: CINT) -> (errno: int) {
-		result := intrinsics.syscall(linux.SYS_bind, uintptr(socket), uintptr(address), uintptr(address_size))
-		return int(result)
-	}
-	listen :: #force_inline proc "system" (socket: SocketHandle, max_connections: CINT) -> (errno: int) {
-		result := intrinsics.syscall(linux.SYS_listen, uintptr(socket), uintptr(max_connections))
-		return int(result)
-	}
-
-	accept :: #force_inline proc "system" (socket: SocketHandle, address: ^SocketAddress, address_size: ^CINT) -> SocketHandle {
-		result := intrinsics.syscall(linux.SYS_accept, uintptr(socket), uintptr(address), uintptr(address_size))
-		return SocketHandle(result)
-	}
-	setsockopt :: #force_inline proc "system" (
-		socket: SocketHandle,
-		protocol: SocketProtocolType,
-		key: SocketOptionKey,
-		value: rawptr,
-		value_size: CINT,
-	) -> (
-		errno: int,
-	) {
-		result := intrinsics.syscall(linux.SYS_setsockopt, uintptr(socket), uintptr(protocol), uintptr(key), uintptr(value), uintptr(value_size))
 		return int(result)
 	}
 } else {

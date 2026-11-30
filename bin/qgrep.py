@@ -240,21 +240,23 @@ MAX_FILE_SIZE = 20 * MEBI_BYTE
 if __name__ == "__main__":
   try:
     argument_parser = ArgumentParser(description='Search files for strings.')
-    argument_parser.add_argument('-d', action=BooleanOptionalAction, help='print verbose information')
+    argument_parser.add_argument('-debug', action=BooleanOptionalAction, help='print verbose information')
     argument_parser.add_argument('-c', action=BooleanOptionalAction, help='use case sensitive comparisons ("A" != "a")')
     argument_parser.add_argument('-a', action=BooleanOptionalAction, help='use accent sensitive comparisons ("á" != "a")')
     argument_parser.add_argument('-s', action=BooleanOptionalAction, help='use symbol sensitive comparisons ("ﬁ" != "fi")')
     argument_parser.add_argument('-u', action=BooleanOptionalAction, help="print lines only if we haven't seen them before")
     argument_parser.add_argument('-n', action=BooleanOptionalAction, help="don't skip node_modules")
+    argument_parser.add_argument('-d', action=BooleanOptionalAction, help="don't skip dot folders")
     argument_parser.add_argument('-w', action=BooleanOptionalAction, help="put at before every path (Webstorm IDE is stupid)")
 
     arguments = argument_parser.parse_args(argv[1:])
-    is_debug = arguments.d
+    is_debug = arguments.debug
     is_case_sensitive = arguments.c
     is_accent_sensitive = arguments.a
     is_symbol_sensitive = arguments.s
     only_print_unique_lines = arguments.u
-    should_skip_node_modules = not arguments.n
+    skip_node_modules = not arguments.n
+    skip_dot_folders = not arguments.d
     print_format = "{2}\nat {0}:{1}" if arguments.w else "{0}:{1} {2}"
 
     argumentsString = " " + "".join(argv[1:]) if len(argv) > 1 else ""
@@ -271,20 +273,34 @@ if __name__ == "__main__":
         continue
       any_paths = False
       did_skip_node_modules = False
+      did_skip_dot_folders = False
+      did_skip_dll_files = False
       seen_lines_set: set[str] = set()
       for dir_path_match in glob(dir_path):
         any_paths = True
         for (root, dirs, files) in walk(dir_path_match, topdown=True):
           root = root.replace("\\", "/")
           if root == "./.git" or root.startswith("./.git/") or root.startswith("./playwright-report/"): continue
-          for dir_ in dirs:
-            if should_skip_node_modules and (dir_ == "node_modules" or dir_ == "playwright-report" or dir_ == "test-results"):
+          for i in range(len(dirs)-1, -1, -1):
+            dir_ = dirs[i]
+            if skip_node_modules and (dir_ == "node_modules" or dir_ == "playwright-report" or dir_ == "test-results"):
               if not did_skip_node_modules:
                 print(f"skipping all */node_modules/*")
                 did_skip_node_modules = True
               dirs.remove(dir_)
               continue
+            elif skip_dot_folders and dir_.startswith("."):
+              if not did_skip_dot_folders:
+                print(f"skipping all */.*/*")
+                did_skip_dot_folders = True
+              dirs.remove(dir_)
+              continue
           for file in files:
+            if file.endswith(".dll"):
+              if not did_skip_dll_files:
+                print(f"skipping all *.dll")
+                did_skip_dll_files = True
+              continue
             path = f"{root}/{file}"
             try:
               file_size = getFileSize(path) # NOTE: this can also throw OsError
