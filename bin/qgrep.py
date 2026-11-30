@@ -188,7 +188,7 @@ def isBinary(token: Token) -> bool:
   return (token.type == TokenType.AND) or (token.type == TokenType.OR)
 def getPrecedence(token: Token) -> int:
   return 0 # make everything be parsed left-to-right
-def parseBinaryRightwards(tokens: TokenView, left: RuleNode, minPrecedence: int) -> RuleNode:
+def parseBinaryRightwards(tokens: TokenView, left: RuleNode|None, minPrecedence: int) -> RuleNode|None:
   next_token = tokens.nextToken()
   if next_token == None or not isBinary(next_token): return left
   next_precedence = getPrecedence(next_token)
