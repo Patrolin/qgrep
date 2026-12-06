@@ -239,7 +239,7 @@ MEBI_BYTE = 1024 * KIBI_BYTE
 MAX_FILE_SIZE = 20 * MEBI_BYTE
 if __name__ == "__main__":
   try:
-    argument_parser = ArgumentParser(description='Search files for strings.')
+    argument_parser = ArgumentParser(description='Search files for strings.', add_help=True)
     argument_parser.add_argument('-debug', action=BooleanOptionalAction, help='print verbose information')
     argument_parser.add_argument('-c', action=BooleanOptionalAction, help='use case sensitive comparisons ("A" != "a")')
     argument_parser.add_argument('-a', action=BooleanOptionalAction, help='use accent sensitive comparisons ("á" != "a")')
