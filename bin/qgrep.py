@@ -305,7 +305,7 @@ if __name__ == "__main__":
             try:
               file_size = getFileSize(path) # NOTE: this can also throw OsError
               if file_size > MAX_FILE_SIZE:
-                print(f"skipping {path}")
+                print(f"skipping {path} ({file_size} B)")
                 continue
               with open(path, "r", encoding="utf8") as f:
                 if re.search(r"[\n\r]", f.read(1000)) == None:
